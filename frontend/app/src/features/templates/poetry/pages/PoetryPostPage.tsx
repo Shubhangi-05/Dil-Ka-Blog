@@ -14,7 +14,7 @@ import {
 import PoetryHeader from "../components/PoetryHeader";
 import PoetryFooter from "../components/PoetryFooter";
 import ContentLanguageLabel from "../../../../components/common/ContentLanguageLabel";
-
+import RichContent from "../../../blog/components/RichContent";
 import type { PostTranslation } from "../../../blog/types/translation.types";
 
 interface PoetryPostPageProps {
@@ -63,7 +63,7 @@ function PoetryPostPage({ blog, post, translation, isFallback }: PoetryPostPageP
                 </Stack>
 
                 <PostContent>
-                    {translation.content}
+                    <RichContent content={translation.content} />
                 </PostContent>
             </PostPageContainer>
 

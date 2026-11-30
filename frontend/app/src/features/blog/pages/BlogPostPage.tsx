@@ -1,12 +1,14 @@
-
+import { useEffect, useState } from "react";
 import { useParams, Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import { getLocalizedPost } from "../utils/getLocalizedPost";
 import type { SupportedLanguage } from "../types/translation.types";
+import type { Blog } from "../types/blog.types";
+import type { Post } from "../types/post.types";
 
-import { mockBlogs } from "../data/mockBlogs";
-import { mockPosts } from "../data/mockPosts";
+import { blogService } from "../../studio/services/blogService";
+import { postService, initializePosts } from "../../studio/services/postService";
 
 import PoetryPostPage from "../../templates/poetry/pages/PoetryPostPage";
 import TechnicalPostPage from "../../templates/technical/pages/TechnicalPostPage";
@@ -16,22 +18,49 @@ function BlogPostPage() {
   const { blogSlug, postSlug } = useParams();
   const { i18n } = useTranslation();
 
-  const blog = mockBlogs.find(
-    (item) => item.slug === blogSlug
-  );
+  const [blog, setBlog] = useState<Blog | null>(null);
+  const [post, setPost] = useState<Post | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  if (!blog) {
-    return <Navigate to="/404" replace />;
+  useEffect(() => {
+    initializePosts();
+
+    if (!blogSlug || !postSlug) {
+      setLoading(false);
+      return;
+    }
+
+    const loadedBlog = blogService.getBySlug(blogSlug);
+
+    if (!loadedBlog) {
+      setLoading(false);
+      return;
+    }
+
+    setBlog(loadedBlog);
+
+    const loadedPost = postService
+      .getByBlogId(loadedBlog.id)
+      .find(
+        (item) =>
+          item.slug === postSlug &&
+          item.status === "published"
+      );
+
+    if (!loadedPost) {
+      setLoading(false);
+      return;
+    }
+
+    setPost(loadedPost);
+    setLoading(false);
+  }, [blogSlug, postSlug]);
+
+  if (loading) {
+    return null;
   }
 
-  const post = mockPosts.find(
-    (item) =>
-      item.blogId === blog.id &&
-      item.slug === postSlug &&
-      item.status === "published"
-  );
-
-  if (!post) {
+  if (!blog || !post) {
     return <Navigate to="/404" replace />;
   }
 
@@ -60,10 +89,23 @@ function BlogPostPage() {
 
     case "technical":
       return (
-        <TechnicalPostPage blog={blog} post={post} translation={translation} isFallback={isFallback} />
+        <TechnicalPostPage
+          blog={blog}
+          post={post}
+          translation={translation}
+          isFallback={isFallback}
+        />
       );
+
     case "journal":
-      return <JournalPostPage blog={blog} post={post} translation={translation} isFallback={isFallback}/>;
+      return (
+        <JournalPostPage
+          blog={blog}
+          post={post}
+          translation={translation}
+          isFallback={isFallback}
+        />
+      );
 
     default:
       return <div>Unsupported blog template.</div>;

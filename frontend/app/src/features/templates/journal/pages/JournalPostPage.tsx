@@ -8,7 +8,7 @@ import type { Post } from "../../../blog/types/post.types";
 import type {
   PostTranslation,
 } from "../../../blog/types/translation.types";
-
+import RichContent from "../../../blog/components/RichContent";
 import JournalHeader from "../components/JournalHeader";
 import JournalFooter from "../components/JournalFooter";
 import ContentLanguageLabel from "../../../../components/common/ContentLanguageLabel";
@@ -93,7 +93,7 @@ function JournalPostPage({
               />
             )}
 
-            <JournalArticleBody>{translation.content}</JournalArticleBody>
+            <JournalArticleBody><RichContent content={translation.content}/></JournalArticleBody>
 
             {post.tags.length > 0 && (
               <Box

@@ -15,12 +15,17 @@ import BlogAboutPage from "../features/blog/pages/BlogAboutPage";
 import BlogTagPage from "../features/blog/pages/BlogTagPage";
 
 // Studio pages
-import DashboardPage from "../features/studio/pages/DashboardPage";
+import StudioDashboardPage from "../features/studio/pages/StudioDashboardPage";
+import StudioBlogsPage from "../features/studio/pages/StudioBlogsPage";
+import StudioCreateBlogPage from "../features/studio/pages/StudioCreateBlogPage";
+import StudioBlogManagementPage from "../features/studio/pages/StudioBlogManagementPage";
+import StudioBlogPostsPage from "../features/studio/pages/StudioBlogPostsPage";
+import StudioPostEditorPage from "../features/studio/pages/StudioPostEditorPage";
 import PostsManagementPage from "../features/studio/pages/PostsManagementPage";
-import PostEditorPage from "../features/studio/pages/PostEditorPage";
+import PostEditorPage from "../features/studio/pages/StudioPostEditorPage";
 import TemplateSelectorPage from "../features/studio/pages/TemplateSelectorPage";
-import SettingsPage from "../features/studio/pages/SettingsPage";
 import BlogHomePage from "../features/blog/pages/BlogHomePage";
+import StudioBlogSettingsPage from "../features/studio/pages/StudioBlogSettingsPage";
 
 function AppRouter() {
     return (
@@ -50,12 +55,34 @@ function AppRouter() {
 
             {/* Blog Studio Routes */}
             <Route path="/studio" element={<StudioLayout />}>
-                <Route index element={<DashboardPage />} />
+                <Route index element={<StudioDashboardPage />} />
+                <Route path="/studio/blogs" element={<StudioBlogsPage />} />
+                <Route path="/studio/blogs/new" element={<StudioCreateBlogPage />} />
+                <Route
+                    path="/studio/blogs/:id"
+                    element={<StudioBlogManagementPage />}
+                />
+                <Route
+                    path="/studio/blogs/:id/posts"
+                    element={<StudioBlogPostsPage />}
+                />
+                <Route
+                    path="/studio/blogs/:id/posts/new"
+                    element={<StudioPostEditorPage />}
+                />
+
+                <Route
+                    path="/studio/blogs/:id/posts/:postId/edit"
+                    element={<StudioPostEditorPage />}
+                />
                 <Route path="posts" element={<PostsManagementPage />} />
                 <Route path="posts/new" element={<PostEditorPage />} />
                 <Route path="posts/:postId/edit" element={<PostEditorPage />} />
                 <Route path="templates" element={<TemplateSelectorPage />} />
-                <Route path="settings" element={<SettingsPage />} />
+                <Route
+                    path="/studio/blogs/:id/settings"
+                    element={<StudioBlogSettingsPage />}
+                />
             </Route>
 
             {/* Default Route */}
