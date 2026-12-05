@@ -20,14 +20,14 @@ import {
 import { Link, useParams, Navigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 
-import { mockBlogs } from "../../blog/data/mockBlogs";
+import { blogService } from "../services/blogService";
 import type { Post } from "../../blog/types/post.types";
 import { postService, initializePosts } from "../services/postService";
 
 function StudioBlogPostsPage() {
   const { id } = useParams<{ id: string }>();
 
-  const blog = mockBlogs.find((item) => item.id === id);
+  const blog = id ? blogService.getById(id) : undefined;
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [searchQuery, setSearchQuery] = useState("");

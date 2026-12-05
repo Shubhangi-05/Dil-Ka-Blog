@@ -17,6 +17,7 @@ import {
   ArrowBack,
   SaveOutlined,
   PublishOutlined,
+  Translate,
 } from "@mui/icons-material";
 
 import {
@@ -416,6 +417,21 @@ function StudioPostEditorPage() {
                 >
                   Cancel
                 </Button>
+                {isEditing && existingPost && (
+                  <Button
+                    fullWidth
+                    variant="outlined"
+                    startIcon={<Translate />}
+                    sx={{ mt: 1 }}
+                    onClick={() =>
+                      navigate(
+                        `/studio/blogs/${blog.id}/posts/${existingPost.id}/translations`
+                      )
+                    }
+                  >
+                    Manage Translations
+                  </Button>
+                )}
               </CardContent>
             </Card>
 
