@@ -366,7 +366,7 @@ function StudioDashboardPage() {
                     />
 
                     <Link
-                      to={`/studio/posts/${post.id}/edit`}
+                      to={`/studio/blogs/${post.blogId}/posts/${post.id}/edit`}
                       style={{ textDecoration: "none" }}
                     >
                       <Button size="small">Edit</Button>
