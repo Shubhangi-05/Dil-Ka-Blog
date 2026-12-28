@@ -1,3 +1,5 @@
+from app.routers.media import router as media_router
+from app.routers.ai import router as ai_router
 
 from fastapi import FastAPI
 from sqlalchemy import text
@@ -14,6 +16,8 @@ app = FastAPI(
 
 
 app.include_router(auth_router)
+app.include_router(media_router)
+app.include_router(ai_router)
 app.include_router(blogs_router)
 app.include_router(posts_router)
 app.include_router(public_router)

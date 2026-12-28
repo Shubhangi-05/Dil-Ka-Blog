@@ -3,9 +3,11 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
+from app.schemas.blog import Design
 
 
 class PublicBlogResponse(BaseModel):
+    design: Design | None = None
     id: uuid.UUID
     slug: str
     template: str

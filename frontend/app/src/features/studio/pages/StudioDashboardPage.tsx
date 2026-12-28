@@ -1,385 +1,256 @@
-
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import {
-  Box,
-  Card,
-  CardContent,
+  Alert,
+  Button,
   Chip,
+  Paper,
   Stack,
   Typography,
-  Button,
+  TextField,
+  LinearProgress,
+  Box,
 } from "@mui/material";
-
-import {
-  BookOutlined,
-  ArticleOutlined,
-  PublishOutlined,
-  DraftsOutlined,
-  Add,
-} from "@mui/icons-material";
-
-import { Link } from "react-router-dom";
-import { initializePosts, postService } from "../services/postService";
-import { mockBlogs } from "../../blog/data/mockBlogs";
+import { api, client, type Page } from "../../../app/api";
+import type { Blog } from "../../blog/types/blog.types";
 import type { Post } from "../../blog/types/post.types";
 
-function StudioDashboardPage() {
-  // Temporary mock user until authentication is implemented.
-  const currentUserId = "user_101";
-
-  const userBlogs = mockBlogs.filter(
-    (blog) => blog.ownerId === currentUserId
-  );
-
-  const userBlogIds = userBlogs.map((blog) => blog.id);
-
-  const [posts, setPosts] = useState<Post[]>([]);
-
-  useEffect(() => {
-    initializePosts();
-
-    const loadedPosts = userBlogIds.flatMap((blogId) =>
-      postService.getByBlogId(blogId)
-    );
-
-    setPosts(loadedPosts);
-  }, []);
-
-  const userPosts = posts.filter((post) =>
-    userBlogIds.includes(post.blogId)
-  );
-
-  const publishedPosts = userPosts.filter(
-    (post) => post.status === "published"
-  );
-
-  const draftPosts = userPosts.filter(
-    (post) => post.status === "draft"
-  );
-
-  const recentPosts = [...userPosts]
-    .sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() -
-        new Date(a.updatedAt).getTime()
-    )
-    .slice(0, 5);
-
-  const stats = [
-    {
-      label: "My Blogs",
-      value: userBlogs.length,
-      icon: <BookOutlined />,
-    },
-    {
-      label: "Total Posts",
-      value: userPosts.length,
-      icon: <ArticleOutlined />,
-    },
-    {
-      label: "Published",
-      value: publishedPosts.length,
-      icon: <PublishOutlined />,
-    },
-    {
-      label: "Drafts",
-      value: draftPosts.length,
-      icon: <DraftsOutlined />,
-    },
-  ];
-
+const row = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 };
+function original<T extends { language: string }>(item: {
+  translations: T[];
+  defaultLanguage: string;
+}) {
+  return item.translations.find((t) => t.language === item.defaultLanguage);
+}
+export default function Dashboard({
+  blogs,
+  name,
+}: {
+  blogs: Blog[];
+  name: string;
+}) {
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
-      {/* Header */}
-      <Stack sx={{
-        direction: { xs: "column", sm: "row" },
-        justifyContent: "space-between",
-        alignItems: { xs: "flex-start", sm: "center" },
-        spacing: 2,
-        mb: 4
-      }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700 }}>
-            Dashboard
+    <Stack spacing={3}>
+      <Box sx={{ ...row, py: 4 }}>
+        <Box sx={{ flex: "1 1 300px" }}>
+          <Typography color="primary" variant="overline">
+            Writer’s studio
           </Typography>
-
-          <Typography sx={{ color: "text.secondary", mt: 1 }}>
-            Manage your blogs and writing.
+          <Typography
+            component="h1"
+            variant="h3"
+            sx={{ fontFamily: "Georgia" }}
+          >
+            Welcome, {name}
           </Typography>
         </Box>
-
-        <Link to="/studio/blogs/new" style={{ textDecoration: "none" }}>
-          <Button variant="contained" startIcon={<Add />}>
-            Create Blog
-          </Button>
-        </Link>
-      </Stack>
-
-      {/* Statistics */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: {
-            xs: "1fr",
-            sm: "repeat(2, 1fr)",
-            md: "repeat(4, 1fr)",
-          },
-          gap: 3,
-          mb: 4,
-        }}
-      >
-        {stats.map((stat) => (
-          <Card
-            key={stat.label}
-            elevation={0}
-            sx={{
-              border: "1px solid",
-              borderColor: "divider",
-              borderRadius: 3,
-            }}
-          >
-            <CardContent>
-              <Stack sx={{
-                direction: "row",
-                justifyContent: "space-between",
-                alignItems: "center"
-              }}
-              >
-                <Typography color="text.secondary">
-                  {stat.label}
-                </Typography>
-
-                <Box sx={{ color: "primary.main" }}>
-                  {stat.icon}
-                </Box>
-              </Stack>
-
-              <Typography variant="h4" sx={{ fontWeight: 700, mt: 2 }}>
-                {stat.value}
-              </Typography>
-            </CardContent>
-          </Card>
-        ))}
+        <Button
+          component={Link}
+          variant="contained"
+          size="large"
+          to="/studio/blogs/new"
+        >
+          Create blog
+        </Button>
       </Box>
-
-      {/* My Blogs */}
-      <Card
-        elevation={0}
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          borderRadius: 3,
-          mb: 4,
-        }}
-      >
-        <CardContent sx={{ p: 3 }}>
-          <Stack sx={{
-            direction: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            mb: 3
-          }}
-          >
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              My Blogs
+      {!blogs.length && (
+        <Paper variant="outlined" sx={{ p: 5 }}>
+          <Typography variant="h5">Your first story starts here.</Typography>
+          <Typography sx={{ mt: 1 }}>
+            Create a blog, choose a design and write in English or Hindi. You
+            decide when it goes live.
+          </Typography>
+        </Paper>
+      )}
+      {blogs.map((b) => (
+        <Paper variant="outlined" key={b.id} sx={{ ...row, p: 3 }}>
+          <Box sx={{ flex: "1 1 240px" }}>
+            <Typography variant="h5" sx={{ fontFamily: "Georgia" }}>
+              {original(b)?.name}
             </Typography>
-
-            <Link to="/studio/blogs" style={{ textDecoration: "none" }}>
-              <Button size="small">View all</Button>
-            </Link>
-          </Stack>
-
-          {userBlogs.length === 0 ? (
             <Typography color="text.secondary">
-              You haven't created a blog yet.
+              /{b.slug} · {b.template} · {b.defaultLanguage.toUpperCase()}
             </Typography>
-          ) : (
-            <Stack spacing={2}>
-              {userBlogs.map((blog) => {
-                const blogPosts = userPosts.filter(
-                  (post) => post.blogId === blog.id
-                );
-
-                const blogTranslation = blog.translations.find(
-                  (translation) =>
-                    translation.language === blog.defaultLanguage
-                );
-
-                return (
-                  <Box
-                    key={blog.id}
-                    sx={{
-                      border: "1px solid",
-                      borderColor: "divider",
-                      borderRadius: 2,
-                      p: 2,
-                    }}
-                  >
-                    <Stack sx={{
-                      direction: { xs: "column", sm: "row" },
-                      justifyContent: "space-between",
-                      spacing: 2
-                    }}
-                    >
-                      <Box>
-                        <Typography sx={{ fontWeight: 600 }}>
-                          {blogTranslation?.name ?? blog.slug}
-                        </Typography>
-
-                        <Typography sx={{
-                          variant: "body2",
-                          color: "text.secondary",
-                          mt: 0.5
-                        }}
-                        >
-                          {blog.slug}
-                        </Typography>
-
-                        <Stack sx={{
-                          direction: "row",
-                          spacing: 1,
-                          mt: 1.5,
-                          flexWrap: "wrap"
-                        }}
-                        >
-                          <Chip
-                            label={blog.template}
-                            size="small"
-                            variant="outlined"
-                          />
-
-                          <Chip
-                            label={`${blogPosts.length} posts`}
-                            size="small"
-                          />
-                        </Stack>
-                      </Box>
-
-                      <Stack sx={{
-                        direction: "row",
-                        spacing: 1,
-                        alignItems: "center"
-                      }}
-                      >
-                        <Link
-                          to={`/blog/${blog.slug}`}
-                          target="_blank"
-                          style={{ textDecoration: "none" }}
-                        >
-                          <Button size="small">View blog</Button>
-                        </Link>
-
-                        <Link
-                          to={`/studio/blogs/${blog.id}`}
-                          style={{ textDecoration: "none" }}
-                        >
-                          <Button size="small" variant="outlined">
-                            Manage
-                          </Button>
-                        </Link>
-                      </Stack>
-                    </Stack>
-                  </Box>
-                );
-              })}
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Recent Posts */}
-      <Card
-        elevation={0}
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          borderRadius: 3,
-        }}
-      >
-        <CardContent sx={{ p: 3 }}>
-          <Stack sx={{
-            direction: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            mb: 3
-          }}
+          </Box>
+          <Chip
+            label={original(b)?.status === "published" ? "Live" : "Private"}
+          />
+          <Button component={Link} to={"/studio/blogs/" + b.id}>
+            Manage
+          </Button>
+          <Button
+            component={Link}
+            variant="outlined"
+            to={"/studio/blogs/" + b.id + "/posts/new"}
           >
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              Recent Posts
-            </Typography>
-
-            <Link to="/studio/posts" style={{ textDecoration: "none" }}>
-              <Button size="small">View all</Button>
-            </Link>
-          </Stack>
-
-          {recentPosts.length === 0 ? (
-            <Typography color="text.secondary">
-              No posts yet. Start writing!
-            </Typography>
-          ) : (
-            <Stack spacing={2}>
-              {recentPosts.map((post) => {
-                const blog = userBlogs.find(
-                  (item) => item.id === post.blogId
-                );
-
-                const translation = post.translations.find(
-                  (item) => item.language === post.defaultLanguage
-                );
-
-                return (
-                  <Box
-                    key={post.id}
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 2,
-                      flexWrap: "wrap",
-                      borderBottom: "1px solid",
-                      borderColor: "divider",
-                      pb: 2,
-                    }}
-                  >
-                    <Box>
-                      <Typography sx={{ fontWeight: 600 }}>
-                        {translation?.title ?? post.slug}
-                      </Typography>
-
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                      >
-                        {blog?.slug ?? "Unknown blog"}
-                      </Typography>
-                    </Box>
-
-                    <Chip
-                      label={post.status}
-                      color={
-                        post.status === "published"
-                          ? "success"
-                          : "default"
-                      }
-                      size="small"
-                    />
-
-                    <Link
-                      to={`/studio/blogs/${post.blogId}/posts/${post.id}/edit`}
-                      style={{ textDecoration: "none" }}
-                    >
-                      <Button size="small">Edit</Button>
-                    </Link>
-                  </Box>
-                );
-              })}
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
-    </Box >
+            Write a post
+          </Button>
+        </Paper>
+      ))}
+    </Stack>
   );
 }
-
-export default StudioDashboardPage;
+export function Library({ blog }: { blog: Blog }) {
+  const root = "/studio/blogs/" + blog.id;
+  const url = "/blogs/" + blog.id;
+  const live = original(blog)?.status === "published";
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const list = useInfiniteQuery({
+    queryKey: ["posts", blog.id, search, filter],
+    initialPageParam: "",
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ search, limit: "12" });
+      if (filter) params.set("status", filter);
+      if (pageParam) params.set("cursor", pageParam);
+      return api<Page<Post>>(url + "/posts?" + params);
+    },
+    getNextPageParam: (p) => p.nextCursor,
+  });
+  const change = useMutation({
+    mutationFn: ({ path, method }: { path: string; method: string }) =>
+      api(path, method),
+    onSuccess: async (_, a) => {
+      if (a.path === url) navigate("/studio");
+      await client.invalidateQueries();
+    },
+  });
+  function remove(path: string, label: string) {
+    if (confirm("Permanently delete " + label + "? This cannot be undone."))
+      change.mutate({ path, method: "DELETE" });
+  }
+  const posts = list.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <Stack spacing={2.5}>
+      <Box sx={row}>
+        <Typography
+          component="h1"
+          variant="h4"
+          sx={{ mr: "auto", fontFamily: "Georgia" }}
+        >
+          {original(blog)?.name}
+        </Typography>
+        {live && (
+          <Button component={Link} to={"/blog/" + blog.slug}>
+            View blog
+          </Button>
+        )}
+        <Button
+          variant="outlined"
+          disabled={change.isPending}
+          onClick={() =>
+            change.mutate({
+              path: url + (live ? "/unpublish" : "/publish"),
+              method: "PATCH",
+            })
+          }
+        >
+          {live ? "Unpublish blog" : "Publish blog"}
+        </Button>
+        <Button component={Link} to={root + "/posts/new"} variant="contained">
+          New post
+        </Button>
+      </Box>
+      {!live && (
+        <Alert severity="info">
+          Your blog is private. Publish it to make published posts visible to
+          readers.
+        </Alert>
+      )}
+      {change.error && <Alert severity="error">{change.error.message}</Alert>}
+      <Box sx={row}>
+        {["settings", "template", "translations"].map((item) => (
+          <Button key={item} component={Link} to={root + "/" + item}>
+            {item}
+          </Button>
+        ))}
+      </Box>
+      <Box
+        component="form"
+        sx={row}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSearch(String(new FormData(e.currentTarget).get("search")));
+        }}
+      >
+        <TextField
+          name="search"
+          size="small"
+          label="Find posts"
+          type="search"
+          onChange={(e) => {
+            if (!e.target.value) setSearch("");
+          }}
+        />
+        <Button type="submit">Search</Button>
+        {["", "draft", "published"].map((s) => (
+          <Button
+            key={s}
+            variant={s === filter ? "contained" : "text"}
+            onClick={() => setFilter(s)}
+          >
+            {s || "All"}
+          </Button>
+        ))}
+      </Box>
+      {list.isPending ? (
+        <LinearProgress />
+      ) : list.error ? (
+        <Alert severity="error">{list.error.message}</Alert>
+      ) : !posts.length ? (
+        <Typography>No posts here yet.</Typography>
+      ) : null}
+      {posts.map((p) => (
+        <Paper key={p.id} variant="outlined" sx={{ ...row, p: 2 }}>
+          <Box sx={{ flex: "1 1 220px" }}>
+            <Typography variant="h6">{original(p)?.title}</Typography>
+            <Typography color="text.secondary" variant="body2">
+              {p.tags.join(" · ")}
+            </Typography>
+          </Box>
+          <Chip label={p.status} />
+          {live && p.status === "published" && (
+            <Button
+              component={Link}
+              to={"/blog/" + blog.slug + "/posts/" + p.slug}
+            >
+              Read
+            </Button>
+          )}
+          <Button component={Link} to={root + "/posts/" + p.id + "/edit"}>
+            Edit
+          </Button>
+          <Button
+            component={Link}
+            to={root + "/posts/" + p.id + "/translations"}
+          >
+            Translate
+          </Button>
+          <Button
+            disabled={change.isPending}
+            onClick={() => remove("/posts/" + p.id, "this post")}
+          >
+            Delete
+          </Button>
+        </Paper>
+      ))}
+      {list.hasNextPage && (
+        <Button disabled={list.isFetching} onClick={() => list.fetchNextPage()}>
+          Load more
+        </Button>
+      )}
+      <Box>
+        <Button
+          color="error"
+          size="small"
+          disabled={change.isPending}
+          onClick={() => remove(url, "this blog and all its posts")}
+        >
+          Delete blog
+        </Button>
+      </Box>
+    </Stack>
+  );
+}

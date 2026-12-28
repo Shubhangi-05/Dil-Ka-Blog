@@ -28,7 +28,7 @@ function JournalTagPage({ blog, posts }: JournalTagPageProps) {
   const { t } = useTranslation();
 
   const basePath = `/blog/${blog.slug}`;
-  const decodedTag = decodeURIComponent(tag ?? "");
+  const decodedTag = tag ?? "";
 
   const filteredPosts = posts.filter((item) =>
     item.post.tags.some(

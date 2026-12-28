@@ -1,13 +1,21 @@
 
 import uuid
+from typing import Literal
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class Design(BaseModel):
+    template: Literal["journal", "technical", "poetry"]
+    palette: Literal["clay", "forest", "indigo", "rose"]
+    font: Literal["serif", "sans", "mono"]
+    spacing: Literal["compact", "relaxed"]
+
+
 class BlogCreate(BaseModel):
-    slug: str = Field(min_length=3, max_length=150)
-    template: str = Field(min_length=1, max_length=50)
+    slug: str = Field(min_length=3, max_length=150, pattern=r"^[\p{L}\p{M}\p{N}_-]+$")
+    template: Literal["poetry", "technical", "journal"]
     default_language: str = Field(default="en", max_length=10)
 
     name: str = Field(min_length=1, max_length=150)
@@ -16,8 +24,9 @@ class BlogCreate(BaseModel):
 
 
 class BlogUpdate(BaseModel):
-    slug: str | None = Field(default=None, min_length=3, max_length=150)
-    template: str | None = Field(default=None, min_length=1, max_length=50)
+    design: Design | None = None
+    slug: str | None = Field(default=None, min_length=3, max_length=150, pattern=r"^[\p{L}\p{M}\p{N}_-]+$")
+    template: Literal["poetry", "technical", "journal"] | None = None
 
     name: str | None = Field(default=None, min_length=1, max_length=150)
     description: str | None = None
@@ -38,6 +47,7 @@ class BlogTranslationResponse(BaseModel):
 
 
 class BlogResponse(BaseModel):
+    design: Design | None = None
     id: uuid.UUID
     owner_id: uuid.UUID
     slug: str

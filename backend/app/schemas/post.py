@@ -1,5 +1,6 @@
 
 import uuid
+from typing import Literal
 from datetime import datetime
 
 from pydantic import (
@@ -11,9 +12,10 @@ from pydantic import (
 
 
 class PostCreate(BaseModel):
-    slug: str = Field(min_length=1, max_length=200)
+    slug: str = Field(min_length=1, max_length=200, pattern=r"^[\p{L}\p{M}\p{N}_-]+$")
     default_language: str = Field(default="en", max_length=10)
 
+    status: Literal['published', 'draft'] = 'draft'
     title: str = Field(min_length=1, max_length=300)
     excerpt: str = ""
     content: str = Field(min_length=1)
@@ -24,7 +26,8 @@ class PostCreate(BaseModel):
 
 
 class PostUpdate(BaseModel):
-    slug: str | None = Field(default=None, min_length=1, max_length=200)
+    status: Literal['published', 'draft'] | None = None
+    slug: str | None = Field(default=None, min_length=1, max_length=200, pattern=r"^[\p{L}\p{M}\p{N}_-]+$")
     title: str | None = Field(default=None, min_length=1, max_length=300)
     excerpt: str | None = None
     content: str | None = Field(default=None, min_length=1)

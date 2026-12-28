@@ -1,8 +1,4 @@
-
-import type {
-  SupportedLanguage,
-  PostTranslation,
-} from "./translation.types";
+import type { SupportedLanguage, PostTranslation } from "./translation.types";
 
 export type PostStatus = "draft" | "published";
 
@@ -22,8 +18,8 @@ export interface Post {
   translations: PostTranslation[];
 
   publishedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 export interface LocalizedPost {
   post: Post;

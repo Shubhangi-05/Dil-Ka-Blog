@@ -16,3 +16,4 @@ __all__ = [
     "BlogTranslation",
     "PostTranslation"
 ]
+from .revision import Revision
