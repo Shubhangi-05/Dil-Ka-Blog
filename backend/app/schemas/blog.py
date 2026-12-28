@@ -1,16 +1,32 @@
 
 import uuid
-from typing import Literal
+from typing import Literal, Annotated
+from pydantic import field_validator
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
+Section = Literal["intro", "featured", "posts", "topics", "about"]
+
+
 class Design(BaseModel):
     template: Literal["journal", "technical", "poetry"]
-    palette: Literal["clay", "forest", "indigo", "rose"]
+    palette: Literal["clay", "forest", "indigo", "rose", "midnight", "paper"]
     font: Literal["serif", "sans", "mono"]
     spacing: Literal["compact", "relaxed"]
+    hero: Literal["centered", "split", "minimal"] = "centered"
+    layout: Literal["grid", "list", "magazine"] = "list"
+    corners: Literal["square", "soft", "round"] = "soft"
+    sections: list[Section] | None = None
+    accent: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
+
+    @field_validator("sections")
+    @classmethod
+    def valid_sections(cls, value):
+        if value is not None and ("posts" not in value or len(set(value)) != len(value)):
+            raise ValueError("Include posts and use each section only once")
+        return value
 
 
 class BlogCreate(BaseModel):

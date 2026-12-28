@@ -1,410 +1,473 @@
 import { useState } from "react";
-import { TextField, MenuItem, Alert } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import type { Design } from "../../blog/types/blog.types";
-import { readingStyle } from "../../blog/components/design";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  Alert,
   Box,
-  Card,
-  CardContent,
-  CardActionArea,
-  Typography,
   Button,
-  Chip,
-  Radio,
+  Checkbox,
+  IconButton,
+  MenuItem,
+  Paper,
   Stack,
-  Divider,
+  TextField,
+  Typography,
+  LinearProgress,
 } from "@mui/material";
+import { api, client, type Page } from "../../../app/api";
+import type { Blog, Design, Section } from "../../blog/types/blog.types";
+import type { Post } from "../../blog/types/post.types";
+import Publication from "../../blog/components/Publication";
+import { palettes } from "../../blog/components/design";
 
-import {
-  ArrowBack,
-  CheckCircle,
-  AutoStories,
-  Code,
-  MenuBook,
-} from "@mui/icons-material";
-
-import { useNavigate, Navigate } from "react-router-dom";
-
-import type { BlogTemplate } from "../../blog/types/blog.types";
-import { api, client } from "../../../app/api";
-import type { Blog } from "../../blog/types/blog.types";
-
-const templates: {
-  id: BlogTemplate;
-  name: string;
-  description: string;
-  features: string[];
-  icon: React.ReactNode;
-  previewTitle: string;
-  previewDescription: string;
-}[] = [
-  {
-    id: "poetry",
-    name: "Poetry",
-    description:
-      "A beautiful and minimal design for poetry, quotes and creative writing.",
-    features: ["Elegant typography", "Minimal layout", "Featured poems"],
-    icon: <AutoStories />,
-    previewTitle: "Words from the heart",
-    previewDescription: "A space for thoughts, emotions and poetry.",
-  },
-  {
-    id: "technical",
-    name: "Technical",
-    description:
-      "A structured design for programming tutorials, technical articles and guides.",
-    features: [
-      "Article-focused layout",
-      "Technical content",
-      "Organized categories",
-    ],
-    icon: <Code />,
-    previewTitle: "Explore. Learn. Build.",
-    previewDescription:
-      "Sharing knowledge, tutorials and technical experiences.",
-  },
-  {
-    id: "journal",
-    name: "Journal",
-    description:
-      "A personal and welcoming design for stories, experiences and reflections.",
-    features: ["Personal storytelling", "Clean typography", "Editorial layout"],
-    icon: <MenuBook />,
-    previewTitle: "Stories worth sharing",
-    previewDescription:
-      "A collection of memories, experiences and everyday thoughts.",
-  },
-];
-
-function TemplateSelectorPage({ blog }: { blog: Blog }) {
-  const navigate = useNavigate();
-
-  const [selectedTemplate, setSelectedTemplate] = useState<BlogTemplate>(
-    blog?.template ?? "poetry",
-  );
-
-  const [saving, setSaving] = useState(false);
-  const [design, setDesign] = useState<Design | null>(blog.design ?? null);
-  const [brief, setBrief] = useState("");
-  const [error, setError] = useState("");
-  const ai = useQuery({
-    queryKey: ["ai"],
-    queryFn: () => api<{ enabled: boolean }>("/ai/status"),
-  });
-  const style = design ?? {
-    template: selectedTemplate,
+const all: Section[] = ["intro", "featured", "posts", "topics", "about"];
+const options = {
+  template: ["journal", "poetry", "technical"],
+  palette: Object.keys(palettes),
+  font: ["serif", "sans", "mono"],
+  spacing: ["relaxed", "compact"],
+  hero: ["centered", "split", "minimal"],
+  layout: ["grid", "list", "magazine"],
+  corners: ["soft", "square", "round"],
+};
+const presets: Record<Design["template"], Design> = {
+  journal: {
+    template: "journal",
     font: "serif",
     palette: "clay",
     spacing: "relaxed",
-  };
-  const original = blog.translations.find(
-    (t) => t.language === blog.defaultLanguage,
-  );
-  async function generate() {
-    setSaving(true);
+    hero: "split",
+    layout: "magazine",
+    corners: "soft",
+    sections: all,
+  },
+  technical: {
+    template: "technical",
+    font: "sans",
+    palette: "indigo",
+    spacing: "compact",
+    hero: "minimal",
+    layout: "list",
+    corners: "square",
+    sections: ["intro", "topics", "posts", "about"],
+  },
+  poetry: {
+    template: "poetry",
+    font: "serif",
+    palette: "rose",
+    spacing: "relaxed",
+    hero: "centered",
+    layout: "grid",
+    corners: "round",
+    sections: ["intro", "featured", "posts", "about"],
+  },
+};
+export default function TemplateSelectorPage({ blog }: { blog: Blog }) {
+  const navigate = useNavigate();
+  const [history, setHistory] = useState<Design[]>(() => [
+    {
+      ...presets[blog.template],
+      ...blog.design,
+      sections: blog.design?.sections ?? presets[blog.template].sections,
+    },
+  ]);
+  const [index, setIndex] = useState(0);
+  const design = history[index];
+  const sections = design.sections ?? all;
+  const [brief, setBrief] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [width, setWidth] = useState("Desktop");
+  const [page, setPage] = useState<"Home" | "Post" | "About">("Home");
+  const [lang, setLang] = useState(blog.defaultLanguage);
+  const [sample, setSample] = useState("");
+  const [includeDrafts, setIncludeDrafts] = useState(false);
+  const [drag, setDrag] = useState<Section>();
+  const url = "/blogs/" + blog.id;
+  const ai = useQuery({
+    queryKey: ["ai"],
+    queryFn: () =>
+      api<{ enabled: boolean; local: boolean; model: string }>("/ai/status"),
+    refetchInterval: (q) =>
+      q.state.data?.local && !q.state.data.enabled ? 4000 : false,
+  });
+  const source = useQuery({
+    queryKey: ["preview", blog.id, includeDrafts],
+    queryFn: () =>
+      api<Page<Post>>(
+        url + "/posts?limit=24" + (includeDrafts ? "" : "&status=published"),
+      ),
+  });
+  const posts = (source.data?.items ?? [])
+    .flatMap((post) => {
+      const choices = post.translations.filter(
+        (t) => includeDrafts || t.status === "published",
+      );
+      const translation =
+        choices.find((t) => t.language === lang) ??
+        choices.find((t) => t.language === post.defaultLanguage);
+      return translation
+        ? [{ post, translation, isFallback: translation.language !== lang }]
+        : [];
+    })
+    .sort((a, b) =>
+      (b.post.publishedAt ?? b.post.createdAt ?? "").localeCompare(
+        a.post.publishedAt ?? a.post.createdAt ?? "",
+      ),
+    );
+  const edition =
+    blog.translations.find((t) => t.language === lang) ??
+    blog.translations.find((t) => t.language === blog.defaultLanguage)!;
+  function change(update: Partial<Design>) {
+    const next = [
+      ...history.slice(0, index + 1),
+      { ...design, ...update },
+    ].slice(-40);
+    setHistory(next);
+    setIndex(next.length - 1);
+  }
+  function move(section: Section, to: number) {
+    const order = sections.filter((s) => s !== section);
+    order.splice(to, 0, section);
+    change({ sections: order });
+  }
+  async function submit(mode: "generate" | "apply") {
+    setBusy(mode);
     setError("");
     try {
-      const next = await api<Design>("/ai/suggest", "POST", {
-        action: "Design",
-        text: brief,
-      });
-      setDesign(next);
-      setSelectedTemplate(next.template);
-    } catch (err) {
-      setError((err as Error).message);
+      if (mode === "generate") {
+        const response = await api<Design>("/ai/suggest", "POST", {
+          action: "Design",
+          text: brief,
+          current: index > 0 || blog.design ? design : null,
+        });
+        change(response);
+        setPage("Home");
+      } else {
+        await api(url, "PATCH", { design });
+        await client.invalidateQueries();
+        navigate("/studio" + url);
+      }
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
-      setSaving(false);
+      setBusy("");
     }
   }
-
-  if (!blog) {
-    return <Navigate to="/404" replace />;
-  }
-
-  const hasChanges =
-    selectedTemplate !== blog.template || design !== (blog.design ?? null);
-
-  const handleApplyTemplate = async () => {
-    if (!hasChanges) {
-      navigate(`/studio/blogs/${blog.id}`);
-      return;
-    }
-
-    try {
-      setSaving(true);
-
-      await api("/blogs/" + blog.id, "PATCH", {
-        template: selectedTemplate,
-        design: design ? { ...design, template: selectedTemplate } : null,
-      });
-      await client.invalidateQueries();
-      navigate(`/studio/blogs/${blog.id}`);
-    } catch (error) {
-      console.error("Failed to update blog template:", error);
-      alert("Unable to update the template. Please try again.");
-      setSaving(false);
-    }
-  };
-
-  const selectedTemplateDetails = templates.find(
-    (template) => template.id === selectedTemplate,
-  );
-
   return (
-    <Box sx={{ maxWidth: 1200, mx: "auto", pb: 4 }}>
-      {/* Header */}
-      <Box sx={{ mb: 4 }}>
-        <Button
-          startIcon={<ArrowBack />}
-          onClick={() => navigate(`/studio/blogs/${blog.id}`)}
-          sx={{ mb: 2 }}
-        >
-          Back to Blog
-        </Button>
-
-        <Typography variant="h4" sx={{ fontWeight: 700 }}>
-          Choose Your Template
-        </Typography>
-
-        <Typography color="text.secondary" sx={{ mt: 1 }}>
-          Select a design that represents your blog. You can change it whenever
-          you want.
-        </Typography>
-
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Blog: {blog.slug}
-        </Typography>
-      </Box>
-
-      <Stack spacing={2} sx={{ mb: 4 }}>
-        <Typography variant="h6">Design studio</Typography>
-        {ai.data?.enabled ? (
-          <>
-            <TextField
-              label="Describe your ideal blog"
-              helperText="Only this brief is sent to the configured AI provider."
-              multiline
-              value={brief}
-              onChange={(e) => setBrief(e.target.value)}
-            />
-            <Button
-              variant="outlined"
-              disabled={saving || !brief.trim()}
-              onClick={generate}
-            >
-              Generate design
-            </Button>
-          </>
-        ) : (
-          <Typography variant="body2">
-            AI design is offline. Customize a preset below.
+    <Stack spacing={2}>
+      <Box
+        sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}
+      >
+        <Box sx={{ mr: "auto" }}>
+          <Button size="small" component={Link} to={"/studio" + url}>
+            ← {edition.name}
+          </Button>
+          <Typography
+            variant="h4"
+            component="h1"
+            sx={{ fontFamily: "Georgia" }}
+          >
+            Design studio
           </Typography>
-        )}
-        {error && <Alert severity="error">{error}</Alert>}
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-          {(["palette", "font", "spacing"] as const).map((key) => (
-            <TextField
-              fullWidth
-              label={key}
-              key={key}
-              select
-              value={design?.[key] ?? ""}
-              onChange={(e) => setDesign({ ...style, [key]: e.target.value })}
-            >
-              {{
-                palette: ["clay", "indigo", "forest", "rose"],
-                font: ["serif", "sans", "mono"],
-                spacing: ["compact", "relaxed"],
-              }[key].map((value) => (
-                <MenuItem key={value} value={value}>
-                  {value}
-                </MenuItem>
-              ))}
-            </TextField>
-          ))}
-          <Button onClick={() => setDesign(null)}>Reset styles</Button>
-        </Stack>
-        <Box sx={{ ...readingStyle(design), p: 3, borderRadius: 2 }}>
-          <Typography variant="overline">
-            {selectedTemplate} · Type preview
-          </Typography>
-          <Typography variant="h4">{original?.name}</Typography>
-          <Typography>{original?.description || original?.about}</Typography>
         </Box>
-      </Stack>
-      {/* Template Cards */}
+        <Button disabled={!!busy || !index} onClick={() => setIndex(index - 1)}>
+          Undo
+        </Button>
+        <Button
+          disabled={!!busy || index === history.length - 1}
+          onClick={() => setIndex(index + 1)}
+        >
+          Redo
+        </Button>
+        <Button
+          variant="contained"
+          disabled={!!busy}
+          onClick={() => submit("apply")}
+        >
+          {busy === "apply" ? "Saving…" : "Apply Template"}
+        </Button>
+      </Box>
+      {error && <Alert severity="error">{error}</Alert>}
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: {
-            xs: "1fr",
-            sm: "repeat(2, 1fr)",
-            md: "repeat(3, 1fr)",
-          },
-          gap: 3,
+          gridTemplateColumns: { xs: "1fr", md: "330px minmax(0,1fr)" },
+          gap: 2,
+          alignItems: "start",
         }}
       >
-        {templates.map((template) => {
-          const isSelected = selectedTemplate === template.id;
-          const isCurrent = blog.template === template.id;
-
-          return (
-            <Card
-              key={template.id}
-              variant="outlined"
+        <Paper
+          variant="outlined"
+          sx={{ p: 2, maxHeight: { md: "78vh" }, overflowY: "auto" }}
+        >
+          <Stack
+            component="fieldset"
+            disabled={!!busy}
+            spacing={2}
+            sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
+          >
+            <Typography sx={{ fontWeight: 700 }} variant="subtitle1">
+              ✦ Design with Kalam
+            </Typography>
+            <TextField
+              label="Design brief"
+              multiline
+              minRows={3}
+              value={brief}
+              placeholder="A midnight poetry journal with centered titles and rounded story cards"
+              onChange={(e) => setBrief(e.target.value)}
+            />
+            <Button
+              disabled={!!busy || !brief.trim() || !ai.data?.enabled}
+              variant="contained"
+              onClick={() => submit("generate")}
+            >
+              {busy === "generate"
+                ? "Designing…"
+                : index || blog.design
+                  ? "Refine design"
+                  : "Generate design"}
+            </Button>
+            {busy === "generate" && <LinearProgress />}
+            <Typography variant="caption">
+              {ai.data?.enabled
+                ? (ai.data.local ? "Local AI · " : "Configured provider · ") +
+                  ai.data.model +
+                  ". Only your brief and style choices are sent."
+                : ai.data?.local
+                  ? "Waiting for the local model…"
+                  : "AI unavailable. You can still customize every option."}
+            </Typography>
+            <Typography variant="overline">Starting layouts</Typography>
+            <Box sx={{ display: "flex", flexWrap: "wrap" }}>
+              {Object.values(presets).map((p) => (
+                <Button
+                  key={p.template}
+                  size="small"
+                  variant={design.template === p.template ? "outlined" : "text"}
+                  onClick={() => change({ ...p, accent: null })}
+                >
+                  {p.template}
+                </Button>
+              ))}
+            </Box>
+            <Box
+              sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5 }}
+            >
+              {(Object.keys(options) as (keyof typeof options)[])
+                .filter((k) => k !== "template")
+                .map((k) => (
+                  <TextField
+                    key={k}
+                    label={k}
+                    select
+                    size="small"
+                    value={design[k]}
+                    onChange={(e) =>
+                      change({
+                        [k]: e.target.value,
+                        ...(k === "palette" ? { accent: null } : {}),
+                      })
+                    }
+                  >
+                    {options[k].map((v) => (
+                      <MenuItem key={v} value={v}>
+                        {v}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ))}
+            </Box>
+            <label>
+              Accent &nbsp;
+              <input
+                type="color"
+                value={design.accent ?? palettes[design.palette][1]}
+                onChange={(e) => change({ accent: e.target.value })}
+              />
+            </label>
+            <Typography variant="overline">Homepage sections</Typography>
+            <Box>
+              {[...sections, ...all.filter((s) => !sections.includes(s))].map(
+                (s, i) => (
+                  <Box
+                    key={s}
+                    draggable={sections.includes(s)}
+                    onDragStart={() => setDrag(s)}
+                    onDragEnd={() => setDrag(undefined)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (drag && sections.includes(s)) move(drag, i);
+                    }}
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      borderBottom: "1px solid",
+                      borderColor: "divider",
+                    }}
+                  >
+                    <Checkbox
+                      size="small"
+                      slotProps={{ input: { "aria-label": "Show " + s } }}
+                      checked={sections.includes(s)}
+                      disabled={s === "posts" || !!busy}
+                      onChange={(e) =>
+                        change({
+                          sections: e.target.checked
+                            ? [...sections, s]
+                            : sections.filter((x) => x !== s),
+                        })
+                      }
+                    />
+                    <Typography
+                      sx={{ mr: "auto", textTransform: "capitalize" }}
+                    >
+                      {s}
+                    </Typography>
+                    {sections.includes(s) && (
+                      <>
+                        <IconButton
+                          aria-label={"Move " + s + " up"}
+                          disabled={!i}
+                          onClick={() => move(s, i - 1)}
+                        >
+                          ↑
+                        </IconButton>
+                        <IconButton
+                          aria-label={"Move " + s + " down"}
+                          disabled={i === sections.length - 1}
+                          onClick={() => move(s, i + 1)}
+                        >
+                          ↓
+                        </IconButton>
+                      </>
+                    )}
+                  </Box>
+                ),
+              )}
+            </Box>
+            <Button onClick={() => change(history[0])}>
+              Reset to saved design
+            </Button>
+          </Stack>
+        </Paper>
+        <Box sx={{ minWidth: 0 }}>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              flexWrap: "wrap",
+              mb: 1,
+            }}
+          >
+            {(["Home", "Post", "About"] as const).map((p) => (
+              <Button
+                size="small"
+                key={p}
+                variant={page === p ? "contained" : "text"}
+                onClick={() => setPage(p)}
+              >
+                {p}
+              </Button>
+            ))}
+            <TextField
+              select
+              size="small"
+              label="Viewport"
+              value={width}
+              onChange={(e) => setWidth(e.target.value)}
+            >
+              {["Desktop", "Tablet", "Mobile"].map((w) => (
+                <MenuItem key={w} value={w}>
+                  {w}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button onClick={() => setLang(lang === "en" ? "hi" : "en")}>
+              {lang === "en" ? "हिन्दी" : "English"}
+            </Button>
+          </Box>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              flexWrap: "wrap",
+              mb: 1,
+            }}
+          >
+            <label>
+              <Checkbox
+                checked={includeDrafts}
+                onChange={(e) => {
+                  setIncludeDrafts(e.target.checked);
+                  setSample("");
+                }}
+              />
+              Preview drafts
+            </label>
+            {page === "Post" && posts.length > 0 && (
+              <TextField
+                select
+                size="small"
+                label="Article"
+                value={sample || posts[0].post.id}
+                onChange={(e) => setSample(e.target.value)}
+              >
+                {posts.map((p) => (
+                  <MenuItem key={p.post.id} value={p.post.id}>
+                    {p.translation.title}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          </Box>
+          {source.isLoading ? (
+            <LinearProgress />
+          ) : source.error ? (
+            <Alert severity="error">{source.error.message}</Alert>
+          ) : (
+            <Typography variant="caption">
+              {posts.length} posts in preview · Empty sections are hidden ·
+              Changes stay private until applied
+            </Typography>
+          )}
+          <Box
+            sx={{
+              background: "#e9e4df",
+              borderRadius: 2,
+              p: 1,
+              overflow: "auto",
+              height: "65vh",
+            }}
+          >
+            <Box
+              inert
+              data-testid="preview"
               sx={{
-                borderRadius: 3,
-                border: isSelected ? "2px solid" : "1px solid",
-                borderColor: isSelected ? "primary.main" : "divider",
-                overflow: "hidden",
-                transition: "all 0.2s ease",
-                boxShadow: isSelected ? 3 : 0,
+                width:
+                  width === "Mobile" ? 375 : width === "Tablet" ? 768 : 1040,
+                mx: "auto",
+                zoom: width === "Desktop" ? 0.72 : 1,
               }}
             >
-              <CardActionArea
-                onClick={() => setSelectedTemplate(template.id)}
-                sx={{ height: "100%" }}
-              >
-                <Box
-                  sx={{
-                    minHeight: 165,
-                    p: 3,
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "center",
-                    alignItems: "center",
-                    textAlign: "center",
-                    background:
-                      template.id === "poetry"
-                        ? "#f7edf3"
-                        : template.id === "technical"
-                          ? "#eaf1fa"
-                          : "#f3f0e8",
-                    color: "#252525",
-                  }}
-                >
-                  <Box sx={{ fontSize: 42, mb: 1 }}>{template.icon}</Box>
-
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {template.previewTitle}
-                  </Typography>
-
-                  <Typography variant="body2" sx={{ mt: 1, maxWidth: 230 }}>
-                    {template.previewDescription}
-                  </Typography>
-                </Box>
-
-                <CardContent>
-                  <Stack
-                    sx={{
-                      direction: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                      {template.name}
-                    </Typography>
-
-                    <Radio checked={isSelected} value={template.id} />
-                  </Stack>
-
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ mt: 1, minHeight: 60 }}
-                  >
-                    {template.description}
-                  </Typography>
-
-                  <Divider sx={{ my: 2 }} />
-
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                    Features
-                  </Typography>
-
-                  <Stack spacing={1}>
-                    {template.features.map((feature) => (
-                      <Stack
-                        key={feature}
-                        sx={{
-                          direction: "row",
-                          spacing: 1,
-                          alignItems: "center",
-                        }}
-                      >
-                        <CheckCircle fontSize="small" color="success" />
-                        <Typography variant="body2">{feature}</Typography>
-                      </Stack>
-                    ))}
-                  </Stack>
-
-                  <Stack
-                    sx={{
-                      direction: "row",
-                      spacing: 1,
-                      mt: 2,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    {isCurrent && (
-                      <Chip
-                        label="Current Template"
-                        color="success"
-                        size="small"
-                      />
-                    )}
-
-                    {isSelected && !isCurrent && (
-                      <Chip label="Selected" color="primary" size="small" />
-                    )}
-                  </Stack>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          );
-        })}
+              <Publication
+                preview
+                page={page}
+                design={design}
+                blog={blog}
+                edition={edition}
+                posts={
+                  page === "Post" && sample
+                    ? posts.filter((p) => p.post.id === sample)
+                    : posts
+                }
+              />
+            </Box>
+          </Box>
+        </Box>
       </Box>
-
-      {/* Selected Template Summary */}
-      {selectedTemplateDetails && (
-        <Card variant="outlined" sx={{ mt: 4, borderRadius: 3 }}>
-          <CardContent>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              Selected Template
-            </Typography>
-
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
-              {selectedTemplateDetails.name} —{" "}
-              {selectedTemplateDetails.description}
-            </Typography>
-
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              sx={{ mt: 3 }}
-            >
-              <Button
-                variant="contained"
-                onClick={handleApplyTemplate}
-                disabled={saving || !hasChanges}
-              >
-                {saving ? "Applying..." : "Apply Template"}
-              </Button>
-
-              <Button
-                variant="outlined"
-                onClick={() => navigate(`/studio/blogs/${blog.id}`)}
-              >
-                Cancel
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
-    </Box>
+    </Stack>
   );
 }
-
-export default TemplateSelectorPage;

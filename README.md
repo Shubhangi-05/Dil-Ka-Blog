@@ -52,13 +52,26 @@ npm run dev
 
 Open [Dil Ka Blog](http://localhost:5173). The development server forwards `/api` to `http://127.0.0.1:8000`. Set `API_TARGET` before starting Vite to change the target.
 
-## Optional AI assistance
+## Free local AI
 
-Set `AI_URL` to a full chat completions endpoint and `AI_MODEL` to a model served there. Set `AI_KEY` if the server requires a bearer token. Restart FastAPI. The service expects a chat completions JSON response with `choices[0].message.content`.
+On Windows x64, run `venv/Scripts/python.exe setup_local_ai.py` from `backend` with the API stopped. Set `AI_LOCAL=true` in `backend/.env` and start FastAPI normally. The installer verifies SHA-256 checksums for the [llama.cpp CPU runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13759) and [Qwen3-1.7B Q4_K_M weights](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF). The download is about 1.14 GB. Both files stay outside Git in `backend/.local-ai`.
 
-- In the editor, select text and open **Kalam AI**. Request suggestions, an excerpt, poetry feedback, translation or transliteration. Review edits before inserting them.
-- In **Template**, describe the blog. A model selects a layout, palette, font and spacing from supported options. The API validates the design before the author applies it.
-- The provider receives the selected passage or design brief on request. Leave AI disabled for private writing or use an appropriate local provider. The built-in limit is ten requests per minute per user per process.
+FastAPI starts a private model process on loopback with a per-run key when the first suggestion is requested. It releases the model after two idle minutes. Use one worker. The model runs on the API host, so hosting requires CPU time, memory and storage even though there is no per-request API fee. Allow time for the model to load. Local mode has no hosted fallback. The server processes one generation at a time, with a 4,096-token context window and ten requests per minute per user per API process. Use short passages, particularly in Hindi. Check generated text for factual, grammatical and translation errors before publishing.
+
+For other hosts you can run llama.cpp separately with the same model, a loopback listener and thinking disabled. Keep `AI_LOCAL=false`, set `AI_URL` to the full local chat completions endpoint, and set `AI_MODEL` to its model alias. Set `AI_KEY` if required. The configured endpoint receives the submitted text. Leaving the URL blank with local mode off disables generation.
+
+### Writer workflow
+
+Open **Kalam AI** in the editor. Select text, place the cursor in a paragraph or explicitly choose the whole draft. Choose a writing task and tone, add optional instructions, and review the original beside the suggestion. Apply an edit, insert a continuation, use a suggested title or excerpt, or dismiss it. Plain text replacements may remove formatting. Undo restores the previous edit.
+
+### Design workflow
+
+1. In **Template**, describe a layout, for example “A midnight poetry blog with a centered heading and rounded story cards in a grid.”
+2. Refine it with another prompt or adjust the controls. Drag sections into order or use the arrow buttons. Hide optional sections using the checkboxes. The posts section stays enabled.
+3. Inspect Home, Post and About at desktop, tablet or mobile widths. Preview uses up to 24 of your posts and optionally includes drafts. Preview links are inactive. A blog with no posts shows only sections with content.
+4. Undo or redo changes during the editing session. **Apply Template** saves the configuration and updates the reader. Previewing drafts never publishes them.
+
+Design prompts send the brief and style settings. The model selects structured values, including the lead section. The same React renderer powers previews and public pages. Previously saved themes retain the legacy layout until a new design is applied.
 
 ## Verification
 
@@ -71,7 +84,7 @@ npx playwright install chromium
 npx playwright test
 ```
 
-To use an installed Chrome browser instead, set `$env:BROWSER_CHANNEL="chrome"` before running Playwright. Browser tests use the production build, temporary SQLite storage and local ports 5179 and 8019. AI contract tests simulate provider replies.
+To use an installed Chrome browser instead, set `$env:BROWSER_CHANNEL="chrome"` before running Playwright. Browser tests use the production build, temporary SQLite storage and local ports 5179 and 8019. AI contract tests simulate provider replies. Set `$env:LIVE_AI="true"` before running Playwright to also exercise the local model, designer and writing assistant with real requests.
 
 ## Deployment notes
 

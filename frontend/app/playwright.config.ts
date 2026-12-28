@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testMatch: "publishing.spec.ts",
-  timeout: 150000,
+  timeout: process.env.LIVE_AI ? 600000 : 240000,
+  workers: 1,
   expect: { timeout: 20000 },
   use: {
     baseURL: "http://127.0.0.1:5179",

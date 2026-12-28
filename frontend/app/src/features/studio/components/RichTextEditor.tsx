@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import Kalam from "./Kalam";
+import Kalam, { type MetadataActions } from "./Kalam";
 import { Box, Divider, IconButton, Tooltip } from "@mui/material";
 import Placeholder from "@tiptap/extension-placeholder";
 import type { ReactNode } from "react";
@@ -23,7 +23,7 @@ import StarterKit from "@tiptap/starter-kit";
 import LinkExtension from "@tiptap/extension-link";
 import ImageExtension from "@tiptap/extension-image";
 
-interface RichTextEditorProps {
+interface RichTextEditorProps extends MetadataActions {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -32,6 +32,8 @@ interface RichTextEditorProps {
 export default function RichTextEditor({
   value,
   onChange,
+  onTitle,
+  onExcerpt,
   placeholder = "Start writing your post...",
 }: RichTextEditorProps) {
   const editor = useEditor({
@@ -139,7 +141,7 @@ export default function RichTextEditor({
         backgroundColor: "background.paper",
       }}
     >
-      <Kalam editor={editor} />
+      <Kalam editor={editor} onTitle={onTitle} onExcerpt={onExcerpt} />
       {/* Toolbar */}
       <Box
         sx={{

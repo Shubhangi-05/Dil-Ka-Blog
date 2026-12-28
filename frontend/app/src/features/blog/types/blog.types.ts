@@ -2,10 +2,16 @@ import type { SupportedLanguage, BlogTranslation } from "./translation.types";
 
 export type BlogTemplate = "poetry" | "technical" | "journal";
 
+export type Section = "intro" | "featured" | "posts" | "topics" | "about";
 export type Design = {
   template: BlogTemplate;
-  palette: "clay" | "forest" | "indigo" | "rose";
+  palette: "clay" | "forest" | "indigo" | "rose" | "midnight" | "paper";
   spacing: "compact" | "relaxed";
+  hero: "centered" | "split" | "minimal";
+  layout: "grid" | "list" | "magazine";
+  corners: "square" | "soft" | "round";
+  sections: Section[] | null;
+  accent?: string | null;
   font: "serif" | "sans" | "mono";
 };
 

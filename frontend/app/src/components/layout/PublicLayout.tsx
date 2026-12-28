@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { readingStyle } from "../../features/blog/components/design";
+import { palettes, readingStyle } from "../../features/blog/components/design";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
@@ -9,6 +9,9 @@ import type { Blog } from "../../features/blog/types/blog.types";
 import type { Post } from "../../features/blog/types/post.types";
 import type { SupportedLanguage } from "../../features/blog/types/translation.types";
 import NotFoundPage from "../../features/blog/pages/NotFoundPage";
+const Publication = lazy(
+  () => import("../../features/blog/components/Publication"),
+);
 const pages = {
   Home: lazy(() => import("../../features/blog/pages/BlogHomePage")),
   About: lazy(() => import("../../features/blog/pages/BlogAboutPage")),
@@ -77,7 +80,7 @@ export default function Reader({ page }: { page: keyof typeof pages }) {
       </Alert>
     );
   if (!site.data || (!feed.data && page !== "About")) return <LinearProgress />;
-  const { id, slug, template, defaultLanguage, ...edition } = site.data;
+  const { id, slug, template, defaultLanguage, design, ...edition } = site.data;
   const blog: Blog = {
     id,
     slug,
@@ -109,7 +112,11 @@ export default function Reader({ page }: { page: keyof typeof pages }) {
     <Box
       component="main"
       lang={edition.language}
-      sx={readingStyle(site.data.design)}
+      sx={
+        design?.sections
+          ? { backgroundColor: palettes[design.palette][0] }
+          : readingStyle(design)
+      }
     >
       <title>
         {[postSlug && posts[0]?.translation.title, edition.name]
@@ -120,7 +127,18 @@ export default function Reader({ page }: { page: keyof typeof pages }) {
         name="description"
         content={postSlug ? posts[0]?.translation.excerpt : edition.description}
       />
-      <Content blog={blog} posts={posts} tag={tag} />
+      {design?.sections ? (
+        <Publication
+          design={design}
+          blog={blog}
+          edition={edition}
+          posts={posts}
+          page={page}
+          tag={tag}
+        />
+      ) : (
+        <Content blog={blog} posts={posts} tag={tag} />
+      )}
       {feed.hasNextPage && (
         <Box sx={{ textAlign: "center", p: 3 }}>
           <Button
