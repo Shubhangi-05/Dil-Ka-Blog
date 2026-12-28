@@ -1,11 +1,13 @@
 import type { Design } from "../types/blog.types";
-const palettes = {
+export const palettes = {
   clay: ["#fff6e9", "#91421c"],
   forest: ["#eef6e9", "#245337"],
   indigo: ["#f0f2ff", "#383679"],
   rose: ["#fff0f4", "#922953"],
+  midnight: ["#191d31", "#f8dfae"],
+  paper: ["#fafaf8", "#23282f"],
 };
-const fonts = {
+export const fonts = {
   serif: "Georgia, serif",
   sans: "Arial, sans-serif",
   mono: "monospace",

@@ -2,6 +2,7 @@ from app.routers.media import router as media_router
 from app.routers.ai import router as ai_router
 
 from fastapi import FastAPI
+from app.local_ai import lifespan
 from sqlalchemy import text
 from app.database import settings, get_db
 from app.routers.auth import router as auth_router
@@ -11,6 +12,7 @@ from app.routers.public import router as public_router
 from app.routers.translation import router as translations_router
 
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.APP_NAME
 )
 

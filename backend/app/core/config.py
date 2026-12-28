@@ -10,6 +10,7 @@ class Settings(BaseSettings):
 
     SECRET_KEY: str = Field(min_length=1)
     AI_URL: str = ""
+    AI_LOCAL: bool = False
     AI_MODEL: str = ""
     AI_KEY: str = ""
 

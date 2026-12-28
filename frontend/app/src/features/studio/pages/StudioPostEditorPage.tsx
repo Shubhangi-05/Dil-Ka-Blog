@@ -323,6 +323,8 @@ function StudioPostEditorPage({
                   </Typography>
 
                   <RichTextEditor
+                    onTitle={handleTitleChange}
+                    onExcerpt={(excerpt) => update({ excerpt })}
                     value={content}
                     onChange={(value) => update({ content: value })}
                   />

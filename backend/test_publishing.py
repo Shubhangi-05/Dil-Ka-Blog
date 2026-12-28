@@ -99,3 +99,28 @@ class Publishing(unittest.TestCase):
             self.assertEqual(result.json()["template"], "poetry")
             client.patch(self.blog + "/publish", headers=self.headers)
             self.assertEqual(client.get(self.public).json()["design"], design)
+
+    def test_sections_are_validated_before_publication(self):
+        theme = dict(template="technical", palette="midnight", font="mono",
+                     spacing="compact", hero="minimal", layout="grid", corners="square")
+        for fields in [{"sections": ["intro"]}, {"sections": ["posts", "posts"]},
+                       {"sections": ["posts", "script"]}, {"accent": "url(example)"}]:
+            response = client.patch(self.blog, headers=self.headers, json={"design": theme | fields})
+            self.assertEqual(response.status_code, 422)
+        theme["sections"] = ["topics", "posts"]
+        response = client.patch(self.blog, headers=self.headers, json={"design": theme})
+        self.assertEqual(response.json()["design"]["sections"], theme["sections"])
+
+    def test_refinement_preserves_hidden_sections(self):
+        from app.routers.ai import parse_design, Prompt, model_request
+        from app.schemas.blog import Design
+        current = Design(template="journal", palette="forest", font="sans",
+                         spacing="relaxed", sections=["posts", "about"], accent="#993322")
+        result = parse_design('{"template":"journal","palette":"forest","font":"serif",'
+                              '"spacing":"relaxed","lead":"about"}', current)
+        self.assertEqual(result.sections, ["about", "posts"])
+        self.assertEqual(result.accent, current.accent)
+        with patch.object(settings, "AI_LOCAL", True):
+            body = model_request(Prompt(action="Design", text="Move about first.", current=current))
+            self.assertIn("response_format", body)
+            self.assertIn("about", body["messages"][0]["content"])

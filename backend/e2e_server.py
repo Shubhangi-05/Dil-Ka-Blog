@@ -11,6 +11,7 @@ os.environ["UPLOAD_DIR"] = workspace.name + "/media"
 os.environ["AI_URL"] = ""
 os.environ["AI_MODEL"] = ""
 os.environ["AI_KEY"] = ""
+os.environ["AI_LOCAL"] = os.getenv("LIVE_AI", "false")
 
 from app.main import app
 from app.database import Base, engine
