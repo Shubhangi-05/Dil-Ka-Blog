@@ -1,4 +1,3 @@
-
 import {
   Box,
   Card,
@@ -14,32 +13,32 @@ import {
 import { ArrowBack, Add } from "@mui/icons-material";
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { blogService } from "../services/blogService";
+import { api, client, slugify as generateSlug } from "../../../app/api";
 import type { Blog } from "../../blog/types/blog.types";
-import type { BlogTranslation } from "../../blog/types/translation.types";
+
 import type { BlogTemplate } from "../../blog/types/blog.types";
 import type { SupportedLanguage } from "../../blog/types/translation.types";
 
-function StudioCreateBlogPage() {
+function StudioCreateBlogPage({ blog }: { blog?: Blog }) {
+  const original = blog?.translations.find(
+    (t) => t.language === blog.defaultLanguage,
+  );
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [description, setDescription] = useState("");
-  const [about, setAbout] = useState("");
-  const [template, setTemplate] = useState<BlogTemplate>("journal");
-  const [defaultLanguage, setDefaultLanguage] =
-    useState<SupportedLanguage>("en");
+  const [name, setName] = useState(original?.name ?? "");
+  const [slug, setSlug] = useState(blog?.slug ?? "");
+  const [description, setDescription] = useState(original?.description ?? "");
+  const [about, setAbout] = useState(original?.about ?? "");
+  const [template, setTemplate] = useState<BlogTemplate>(
+    blog?.template ?? "journal",
+  );
+  const [defaultLanguage, setDefaultLanguage] = useState<SupportedLanguage>(
+    blog?.defaultLanguage ?? "en",
+  );
 
-  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
-
-  const generateSlug = (value: string) =>
-    value
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9\s-]/g, "")
-      .replace(/\s+/g, "-")
-      .replace(/-+/g, "-");
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(!!blog);
 
   const handleNameChange = (value: string) => {
     setName(value);
@@ -54,46 +53,35 @@ function StudioCreateBlogPage() {
     setSlug(generateSlug(value));
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!name.trim() || !slug.trim()) {
       return;
     }
 
-    const now = new Date().toISOString();
-    const blogId = crypto.randomUUID();
-
-    const blogTranslation: BlogTranslation = {
-      id: crypto.randomUUID(),
-      blogId,
-      language: defaultLanguage,
-      name: name.trim(),
-      description: description.trim(),
-      about: about.trim(),
-      status: "published",
-      source: "original",
-      approvedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const blog: Blog = {
-      id: blogId,
-      ownerId: "user_101",
-      slug,
-      template,
-      defaultLanguage,
-      translations: [blogTranslation],
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    blogService.create(blog);
-
-    navigate("/studio/blogs");
+    setBusy(true);
+    try {
+      const result = await api<Blog>(
+        blog ? "/blogs/" + blog.id : "/blogs",
+        blog ? "PATCH" : "POST",
+        {
+          slug,
+          template,
+          name: name.trim(),
+          description,
+          about,
+          ...(!blog && { default_language: defaultLanguage }),
+        },
+      );
+      await client.invalidateQueries();
+      navigate("/studio/blogs/" + result.id);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
-
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 900, mx: "auto" }}>
       {/* Header */}
@@ -105,10 +93,7 @@ function StudioCreateBlogPage() {
           mb: 3,
         }}
       >
-        <Link
-          to="/studio/blogs"
-          style={{ textDecoration: "none" }}
-        >
+        <Link to="/studio/blogs" style={{ textDecoration: "none" }}>
           <Button startIcon={<ArrowBack />} variant="outlined">
             Back
           </Button>
@@ -116,7 +101,7 @@ function StudioCreateBlogPage() {
 
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700 }}>
-            Create Blog
+            {blog ? "Save settings" : "Create Blog"}
           </Typography>
 
           <Typography sx={{ color: "text.secondary", mt: 1 }}>
@@ -210,9 +195,7 @@ function StudioCreateBlogPage() {
               label="Template"
               fullWidth
               value={template}
-              onChange={(e) =>
-                setTemplate(e.target.value as BlogTemplate)
-              }
+              onChange={(e) => setTemplate(e.target.value as BlogTemplate)}
             >
               <MenuItem value="poetry">Poetry</MenuItem>
               <MenuItem value="technical">Technical</MenuItem>
@@ -236,18 +219,21 @@ function StudioCreateBlogPage() {
               select
               label="Default Language"
               fullWidth
+              disabled={!!blog}
               value={defaultLanguage}
               onChange={(e) =>
-                setDefaultLanguage(
-                  e.target.value as SupportedLanguage
-                )
+                setDefaultLanguage(e.target.value as SupportedLanguage)
               }
             >
               <MenuItem value="en">English</MenuItem>
               <MenuItem value="hi">Hindi</MenuItem>
             </TextField>
 
-            {/* Actions */}
+            {error && (
+              <Typography role="alert" color="error">
+                {error}
+              </Typography>
+            )}
             <Divider />
 
             <Box
@@ -269,9 +255,9 @@ function StudioCreateBlogPage() {
                 type="submit"
                 variant="contained"
                 startIcon={<Add />}
-                disabled={!name.trim() || !slug.trim()}
+                disabled={busy || !name.trim() || !slug.trim()}
               >
-                Create Blog
+                {blog ? "Save settings" : "Create Blog"}
               </Button>
             </Box>
           </Box>

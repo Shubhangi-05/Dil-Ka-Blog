@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     String,
     Boolean,
+    Index,
     DateTime,
     ForeignKey,
     UniqueConstraint
@@ -89,6 +90,8 @@ class Post(Base):
     )
 
     __table_args__ = (
+        Index("ix_posts_public_feed", "blog_id", "status", "published_at", "id"),
+        Index("ix_posts_studio_feed", "blog_id", "created_at", "id"),
         UniqueConstraint(
             "blog_id",
             "slug",

@@ -7,7 +7,8 @@ import base64
 import json
 
 from datetime import datetime
-from sqlalchemy import or_
+from sqlalchemy import or_, func
+from sqlalchemy.orm import aliased
 from app.models.tag import Tag
 from app.database import get_db
 from app.models.blog import Blog
@@ -157,6 +158,7 @@ def get_public_blog_details(
         "id": blog.id,
         "slug": blog.slug,
         "template": blog.template,
+        "design": blog.design,
         "default_language": blog.default_language,
         "language": translation.language,
         "name": translation.name,
@@ -174,128 +176,42 @@ def get_public_posts(
     limit: int = Query(default=10, ge=1, le=50),
     cursor: str | None = Query(default=None),
     search: str | None = Query(default=None, max_length=100),
-    tag: str | None = Query(default=None, max_length=50),
+    tag: str | None = Query(default=None, max_length=100),
     db: Session = Depends(get_db)
 ):
     blog, _ = get_public_blog(blog_slug, db)
 
+    # Select one published edition per post before filtering and paginating.
+    preferred = aliased(PostTranslation)
+    original = aliased(PostTranslation)
     query = (
-        db.query(Post)
+        db.query(Post, PostTranslation)
+        .outerjoin(preferred, (preferred.post_id == Post.id)
+                   & (preferred.language == language) & (preferred.status == "published"))
+        .outerjoin(original, (original.post_id == Post.id)
+                   & (original.language == Post.default_language) & (original.status == "published"))
+        .join(PostTranslation, PostTranslation.id == func.coalesce(preferred.id, original.id))
         .options(selectinload(Post.tags))
-        .filter(
-            Post.blog_id == blog.id,
-            Post.status == "published",
-            Post.published_at.is_not(None)
-        )
+        .filter(Post.blog_id == blog.id, Post.status == "published", Post.published_at.is_not(None))
     )
-
-    # Filter by tag.
     if tag:
-        query = (
-            query
-            .join(Post.tags)
-            .filter(Tag.name.ilike(tag.strip()))
-        )
-
-    # Apply cursor.
-    cursor_data = decode_public_cursor(cursor)
-
-    if cursor_data:
-        last_published_at, last_id = cursor_data
-
-        query = query.filter(
-            or_(
-                Post.published_at < last_published_at,
-                (
-                    (Post.published_at == last_published_at)
-                    & (Post.id < last_id)
-                )
-            )
-        )
-
-    query = query.order_by(
-        Post.published_at.desc(),
-        Post.id.desc()
-    )
-
-    result = []
-    last_scanned_post = None
-    has_more = False
-
-    # Scan batches until we have enough posts with published translations.
-    # This avoids returning incomplete pages when translations are missing.
-    batch_size = max(limit * 2, 20)
-
-    while len(result) <= limit:
-        if last_scanned_post is None:
-            batch = query.limit(batch_size).all()
-        else:
-            batch = query.filter(
-                or_(
-                    Post.published_at < last_scanned_post.published_at,
-                    (
-                        (Post.published_at == last_scanned_post.published_at)
-                        & (Post.id < last_scanned_post.id)
-                    )
-                )
-            ).limit(batch_size).all()
-
-        # The first batch uses the original cursor.
-        # Subsequent batches start after the last scanned post.
-        if last_scanned_post is not None:
-            batch_query = query.filter(
-                or_(
-                    Post.published_at < last_scanned_post.published_at,
-                    (
-                        (Post.published_at == last_scanned_post.published_at)
-                        & (Post.id < last_scanned_post.id)
-                    )
-                )
-            )
-
-            batch = batch_query.limit(batch_size).all()
-
-        if not batch:
-            break
-
-        for post in batch:
-            last_scanned_post = post
-
-            translation = get_published_post_translation(
-                post,
-                language,
-                db
-            )
-
-            if translation is None:
-                continue
-
-            # Search within the selected published translation.
-            if search:
-                search_term = search.strip().casefold()
-
-                if (
-                    search_term not in translation.title.casefold()
-                    and search_term not in (translation.excerpt or "").casefold()
-                ):
-                    continue
-
-            result.append(
-                make_post_response(post, translation)
-            )
-
-            if len(result) > limit:
-                has_more = True
-                break
-
-        if has_more:
-            break
-
-        # Stop if there are no more records to scan.
-        if len(batch) < batch_size:
-            break
-
-    items = result[:limit]
+        query = query.filter(Post.tags.any(func.lower(Tag.name) == tag.strip().lower()))
+    if search:
+        query = query.filter(or_(
+            PostTranslation.title.icontains(search.strip(), autoescape=True),
+            PostTranslation.excerpt.icontains(search.strip(), autoescape=True),
+        ))
+    position = decode_public_cursor(cursor)
+    if position:
+        timestamp, last_id = position
+        query = query.filter(or_(
+            Post.published_at < timestamp,
+            (Post.published_at == timestamp) & (Post.id < last_id)
+        ))
+    rows = query.order_by(Post.published_at.desc(), Post.id.desc()).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    items = [PublicPostSummary.model_validate(make_post_response(post, tr)).model_dump()
+             for post, tr in rows[:limit]]
 
     next_cursor = None
 

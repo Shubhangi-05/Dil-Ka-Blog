@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 import base64
 import json
 
@@ -14,6 +14,7 @@ from app.dependencies.auth import get_current_user
 from app.models.user import User
 from app.models.blog import Blog
 from app.models.post import Post
+from app.models.revision import Revision
 from app.models.tag import Tag
 from app.models.translation import PostTranslation
 from app.schemas.post import PostCreate, PostUpdate, PostResponse
@@ -78,6 +79,8 @@ def normalize_tag_names(names: list[str]) -> list[str]:
 
         if not normalized:
             continue
+        if len(normalized) > 100:
+            raise HTTPException(422, "Tags must be at most 100 characters")
 
         key = normalized.casefold()
 
@@ -126,6 +129,14 @@ def get_or_create_tags(
         result.append(tag)
 
     return result
+
+
+def set_visibility(post: Post, original: PostTranslation, visibility: str):
+    now = datetime.now(timezone.utc)
+    live = visibility == "published"
+    post.status = original.status = visibility
+    post.published_at = (post.published_at or now) if live else None
+    original.approved_at = now if live else None
 
 
 def encode_cursor(created_at: datetime, post_id: UUID) -> str:
@@ -192,6 +203,7 @@ def create_post(
     )
 
     post.translations.append(translation)
+    set_visibility(post, translation, post_data.status)
     post.tags = get_or_create_tags(blog, post_data.tags, db)
 
     try:
@@ -274,7 +286,7 @@ def get_blog_posts(
 
     # Fetch one extra record to determine whether another page exists.
     posts = (
-        query
+        query.options(selectinload(Post.tags), selectinload(Post.translations))
         .order_by(Post.created_at.desc(), Post.id.desc())
         .limit(limit + 1)
         .all()
@@ -294,7 +306,7 @@ def get_blog_posts(
         )
 
     return {
-        "items": items,
+        "items": [PostResponse.model_validate(item) for item in items],
         "next_cursor": next_cursor,
         "has_more": has_more
     }
@@ -326,6 +338,9 @@ def update_post(
     blog = post.blog
 
     changes = post_data.model_dump(exclude_unset=True)
+    if changes:
+        db.add(Revision(post_id=post.id, snapshot=PostResponse.model_validate(post).model_dump(mode="json")))
+        post.updated_at = datetime.now(timezone.utc)
 
     if "slug" in changes and changes["slug"] is not None:
         existing_post = db.query(Post).filter(
@@ -347,6 +362,8 @@ def update_post(
         for key in list(changes.keys())
         if key in translation_fields
     }
+
+    visibility = changes.pop("status", None)
 
     tags_changed = "tags" in changes
     new_tag_names = changes.pop("tags", None)
@@ -372,6 +389,10 @@ def update_post(
         for key, value in translation_changes.items():
             if value is not None:
                 setattr(translation, key, value)
+
+    if visibility:
+        original = next(t for t in post.translations if t.language == post.default_language)
+        set_visibility(post, original, visibility)
 
     if tags_changed:
         post.tags = get_or_create_tags(
@@ -435,11 +456,7 @@ def publish_post(
             detail="A title and content are required before publishing"
         )
 
-    now = datetime.now(timezone.utc)
-
-    post.status = "published"
-    post.published_at = now
-    translation.status = "published"
+    set_visibility(post, translation, "published")
 
     db.commit()
     db.refresh(post)
@@ -464,8 +481,19 @@ def unpublish_post(
     for translation in post.translations:
         if translation.language == post.default_language:
             translation.status = "draft"
+            translation.approved_at = None
 
     db.commit()
     db.refresh(post)
 
     return post
+
+
+@router.get("/api/v1/posts/{post_id}/revisions")
+def revisions(
+    post_id: UUID, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_owned_post(post_id, current_user.id, db)
+    return (db.query(Revision).filter(Revision.post_id == post_id)
+            .order_by(Revision.saved_at.desc()).limit(20).all())

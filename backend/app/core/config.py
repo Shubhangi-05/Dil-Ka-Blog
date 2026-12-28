@@ -1,5 +1,6 @@
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
 
 class Settings(BaseSettings):
@@ -7,7 +8,10 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
 
-    SECRET_KEY: str
+    SECRET_KEY: str = Field(min_length=1)
+    AI_URL: str = ""
+    AI_MODEL: str = ""
+    AI_KEY: str = ""
 
     ALGORITHM: str = "HS256"
 

@@ -53,10 +53,6 @@ function PoetryHeader({ blog }: PoetryHeaderProps) {
             {t("navigation.posts")}
           </NavigationLink>
 
-          <NavigationLink to={`${basePath}/tags/विचार`}>
-            {t("navigation.categories")}
-          </NavigationLink>
-
           <NavigationLink to={`${basePath}/about`}>
             {t("navigation.about")}
           </NavigationLink>

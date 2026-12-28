@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     String,
+    JSON,
     DateTime,
     ForeignKey
 )
@@ -14,6 +15,7 @@ from app.database import Base
 
 class Blog(Base):
     __tablename__ = "blogs"
+    design: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True,

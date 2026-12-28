@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from datetime import datetime, timezone
 
 from app.database import get_db
@@ -100,7 +100,7 @@ def get_my_blogs(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    blogs = db.query(Blog).filter(
+    blogs = db.query(Blog).options(selectinload(Blog.translations)).filter(
         Blog.owner_id == current_user.id
     ).order_by(
         Blog.created_at.desc()
@@ -142,6 +142,12 @@ def update_blog(
     )
 
     changes = blog_data.model_dump(exclude_unset=True)
+    if "design" in changes:
+        blog.design = changes.pop("design")
+        if blog.design:
+            changes["template"] = blog.design["template"]
+    elif changes.get("template") and changes["template"] != blog.template:
+        blog.design = None
 
     # Ignore explicit nulls for fields that must have values.
     changes = {

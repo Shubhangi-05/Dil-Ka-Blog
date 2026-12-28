@@ -1,69 +1,136 @@
-
-import { Link, Outlet, useParams } from "react-router-dom";
-
-function PublicLayout() {
-  const { blogSlug } = useParams();
-
+import { lazy } from "react";
+import { readingStyle } from "../../features/blog/components/design";
+import { useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
+import { Alert, Button, LinearProgress, Box } from "@mui/material";
+import { api, ApiError, type Page } from "../../app/api";
+import type { Blog } from "../../features/blog/types/blog.types";
+import type { Post } from "../../features/blog/types/post.types";
+import type { SupportedLanguage } from "../../features/blog/types/translation.types";
+import NotFoundPage from "../../features/blog/pages/NotFoundPage";
+const pages = {
+  Home: lazy(() => import("../../features/blog/pages/BlogHomePage")),
+  About: lazy(() => import("../../features/blog/pages/BlogAboutPage")),
+  Post: lazy(() => import("../../features/blog/pages/BlogPostPage")),
+  Posts: lazy(() => import("../../features/blog/pages/BlogPostsPage")),
+  Tag: lazy(() => import("../../features/blog/pages/BlogTagPage")),
+};
+type Site = Pick<
+  Blog,
+  "id" | "slug" | "template" | "defaultLanguage" | "design"
+> & {
+  language: SupportedLanguage;
+  name: string;
+  description: string;
+  about: string;
+};
+type Article = Pick<
+  Post,
+  "id" | "slug" | "tags" | "publishedAt" | "isFeatured" | "coverImageUrl"
+> & {
+  language: SupportedLanguage;
+  title: string;
+  excerpt: string;
+  content?: string;
+};
+export default function Reader({ page }: { page: keyof typeof pages }) {
+  const { blogSlug = "", tag, postSlug } = useParams();
+  const { i18n } = useTranslation();
+  const language = i18n.resolvedLanguage ?? "en";
+  const base = "/public/blogs/" + encodeURIComponent(blogSlug);
+  const site = useQuery({
+    queryKey: [base, language],
+    queryFn: () => api<Site>(base + "?language=" + language),
+  });
+  const feed = useInfiniteQuery({
+    queryKey: [base, language, page, tag, postSlug],
+    enabled: page !== "About",
+    initialPageParam: "",
+    queryFn: async ({ pageParam }): Promise<Page<Article>> => {
+      const params = new URLSearchParams({ language, limit: "24" });
+      if (pageParam) params.set("cursor", pageParam);
+      if (tag) params.set("tag", tag);
+      if (postSlug)
+        return {
+          items: [
+            await api<Article>(
+              base + "/posts/" + encodeURIComponent(postSlug) + "?" + params,
+            ),
+          ],
+          nextCursor: null,
+        };
+      return api(base + "/posts?" + params);
+    },
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const error = site.error || feed.error;
+  if (error instanceof ApiError && error.status === 404)
+    return <NotFoundPage />;
+  if (error)
+    return (
+      <Alert
+        severity="error"
+        action={<Button onClick={() => location.reload()}>Retry</Button>}
+      >
+        {error.message}
+      </Alert>
+    );
+  if (!site.data || (!feed.data && page !== "About")) return <LinearProgress />;
+  const { id, slug, template, defaultLanguage, ...edition } = site.data;
+  const blog: Blog = {
+    id,
+    slug,
+    template,
+    defaultLanguage,
+    translations: [{ ...edition, status: "published" }],
+  };
+  const posts = (feed.data?.pages ?? [])
+    .flatMap((p) => p.items)
+    .map(({ title, excerpt, content = "", language: lang, ...fields }) => {
+      const translation = {
+        title,
+        excerpt,
+        content,
+        language: lang,
+        status: "published" as const,
+      };
+      const post: Post = {
+        ...fields,
+        blogId: id,
+        status: "published",
+        defaultLanguage: lang,
+        translations: [translation],
+      };
+      return { post, translation, isFallback: lang !== language };
+    });
+  const Content = pages[page];
   return (
-    <div className="min-h-screen flex flex-col">
-
-      {/* Header */}
-      <header className="border-b">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-
-          {/* Blog Name */}
-          <Link
-            to={`/blog/${blogSlug}`}
-            className="text-xl font-semibold"
+    <Box
+      component="main"
+      lang={edition.language}
+      sx={readingStyle(site.data.design)}
+    >
+      <title>
+        {[postSlug && posts[0]?.translation.title, edition.name]
+          .filter(Boolean)
+          .join(" · ")}
+      </title>
+      <meta
+        name="description"
+        content={postSlug ? posts[0]?.translation.excerpt : edition.description}
+      />
+      <Content blog={blog} posts={posts} tag={tag} />
+      {feed.hasNextPage && (
+        <Box sx={{ textAlign: "center", p: 3 }}>
+          <Button
+            disabled={feed.isFetching}
+            onClick={() => feed.fetchNextPage()}
           >
-            {blogSlug}
-          </Link>
-
-          {/* Navigation */}
-          <nav className="flex items-center gap-6">
-
-            <Link to={`/blog/${blogSlug}`}>
-              Home
-            </Link>
-
-            <Link to={`/blog/${blogSlug}/posts`}>
-              Posts
-            </Link>
-
-            <Link to={`/blog/${blogSlug}/about`}>
-              About
-            </Link>
-
-          </nav>
-
-          {/* Language Selector */}
-          <select
-            aria-label="Select language"
-            className="border rounded-md px-3 py-2"
-            defaultValue="en"
-          >
-            <option value="en">English</option>
-            <option value="hi">हिन्दी</option>
-          </select>
-
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-8">
-        <Outlet />
-      </main>
-
-      {/* Footer */}
-      <footer className="border-t mt-auto">
-        <div className="max-w-6xl mx-auto px-6 py-6 text-center text-sm text-gray-500">
-          <p>© {new Date().getFullYear()} {blogSlug}. All rights reserved.</p>
-          <p className="mt-2">Made with Dil Ka Blog ❤️</p>
-        </div>
-      </footer>
-
-    </div>
+            {language === "hi" ? "और पढ़ें" : "Load more"}
+          </Button>
+        </Box>
+      )}
+    </Box>
   );
 }
-
-export default PublicLayout;

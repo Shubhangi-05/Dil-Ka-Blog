@@ -139,7 +139,7 @@ def create_blog_translation(
         description=data.description,
         about=data.about,
         status="draft",
-        source="original"
+        source="manual"
     )
 
     db.add(translation)
@@ -265,7 +265,7 @@ def create_post_translation(
         excerpt=data.excerpt,
         content=data.content,
         status="draft",
-        source="original"
+        source="manual"
     )
 
     db.add(translation)
@@ -349,3 +349,29 @@ def unpublish_post_translation(
     db.refresh(translation)
 
     return translation
+
+
+@router.delete("/posts/{post_id}/translations/{language}", status_code=204)
+def delete_post_translation(
+    post_id: UUID, language: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parent = get_owned_post(post_id, current_user.id, db)
+    if parent.default_language == language:
+        raise HTTPException(400, "Cannot remove the original language")
+    db.delete(get_post_translation(post_id, language, db))
+    db.commit()
+
+
+@router.delete("/blogs/{blog_id}/translations/{language}", status_code=204)
+def delete_blog_translation(
+    blog_id: UUID, language: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    parent = get_owned_blog(blog_id, current_user.id, db)
+    if parent.default_language == language:
+        raise HTTPException(400, "Cannot remove the original language")
+    db.delete(get_blog_translation(blog_id, language, db))
+    db.commit()
